@@ -1,0 +1,4 @@
+node_modules/
+config/
+queries.sql
+solution.js
