@@ -12,18 +12,22 @@ db.connect();
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.static("public"));
 
-async function existUser(userId) {
-  let existUser = false;
-  try {
-    let result = await db.query("select * from users where id = $1", [userId]);
-    if (result.rows.length !== 0) existUser = true;
-  } catch (error) {
-    console.log(error);
+async function getUser(userId) {
+  let user = null;
+  if (userId) {
+    try {
+      let result = await db.query("select * from users where id = $1", [
+        userId,
+      ]);
+      if (result.rows.length !== 0) user = result.rows[0];
+    } catch (error) {
+      console.log(error);
+    }
   }
-  return existUser;
+  return user;
 }
 
-async function checkVisisted(userId) {
+async function getVisitedCountries(userId) {
   let countries = [];
   try {
     const result = await db.query(
@@ -58,9 +62,9 @@ async function fillData(userId) {
   let users = await getAllUsers();
   let countries = [];
   let exist = false;
-  if (userId !== null) exist = await existUser(userId);
-  if (exist) countries = await checkVisisted(userId);
-  let user = exist ? users.find((u) => u.id === userId): null;
+  if (userId !== null) exist = await getUser(userId);
+  if (exist) countries = await getVisitedCountries(userId);
+  let user = exist ? users.find((u) => u.id === userId) : null;
   let data = {
     countries: countries,
     total: countries.length,
@@ -71,7 +75,7 @@ async function fillData(userId) {
   return data;
 }
 
-async function findCountry(country) {
+async function getCountry(country) {
   let rows = [];
   if (country !== "") {
     try {
@@ -87,6 +91,25 @@ async function findCountry(country) {
   return rows;
 }
 
+async function addVisitedCountry(countryId, countryCode, userId) {
+  try {
+    const result = await db.query(
+      "insert into visited_countries (country_id, country_code, user_id) values ($1, $2, $3)",
+      [countryId, countryCode, userId]
+    );
+  } catch (err) {
+    console.log(err);
+  }
+}
+
+async function renderWithError(res, userId, message) {
+  return (async () => {
+    let data = await fillData(userId);
+    data.error = message;
+    res.render("index.ejs", data);
+  })();
+}
+
 app.get("/", async (req, res) => {
   const users = await getAllUsers();
   const currentUserId = users[0] ? users[0].id : null;
@@ -94,20 +117,30 @@ app.get("/", async (req, res) => {
   res.render("index.ejs", data);
 });
 app.post("/add", async (req, res) => {
+  let finalData;
+  let user = await getUser(req.body["userId"]);
+  if (!user) return renderWithError(res, null, "Invalid user!");
+  const country = await getCountry(req.body.country);
+  if (country.length === 0)
+    return renderWithError(res, user.id, "Invalid country name!");
 
+  let visitedCountries = await getVisitedCountries(user.id);
+  if (visitedCountries.includes(country[0].country_code))
+    return renderWithError(
+      res,
+      user.id,
+      "You`ve already been in this country!"
+    );
+  await addVisitedCountry(country[0].id, country[0].country_code, user.id);
+  finalData = await fillData(user.id);
+  return res.render("index.ejs", finalData);
 });
+
 app.post("/user", async (req, res) => {
-  if (!req.body["userId"]) return res.render("index.ejs", errorData);
-  const currentUserId = req.body["userId"];
-  const users = await getAllUsers();
-  const countries = users[0] ? await checkVisisted(users[0].id) : [];
-  res.render("index.ejs", {
-    countries: countries,
-    total: countries.length,
-    currentUserId: currentUserId,
-    users: users,
-    color: users[0] ? users[0].color : "teal",
-  });
+  let user = await getUser(req.body["user"]);
+  if (!user) return renderWithError(res, null, "Invalid user!");
+  let data = await fillData(user.id);
+  res.render("index.ejs", data);
 });
 app.post("/new", async (req, res) => {
   //Hint: The RETURNING keyword can return the data that was inserted.

@@ -23,7 +23,7 @@
   </form>
 
   <form action="/add" method="post">
-    <input type="hidden" name="userId" value="<%= locals.currentUserId ? currentUserId: '' %>">
+    <input type="hidden" name="userId" value="<%= locals.currentUserId ? currentUserId: null %>">
     <input type="text" name="country" autofocus placeholder="<%= locals.error ? error :  'Enter country name'%>">
     <button type="submit" style="background-color: '<%= color %>';">Add</button>
   </form>
