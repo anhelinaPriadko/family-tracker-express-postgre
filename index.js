@@ -36,7 +36,6 @@ async function checkVisisted(userId) {
   } catch (error) {
     console.log(error);
   }
-  console.log(countries);
   return countries;
 }
 
@@ -59,28 +58,31 @@ async function fillData(userId) {
   let users = await getAllUsers();
   let countries = [];
   let exist = false;
-  if (!userId) exist = await existUser(userId);
+  if (userId !== null) exist = await existUser(userId);
   if (exist) countries = await checkVisisted(userId);
+  let user = exist ? users.find((u) => u.id === userId): null;
   let data = {
     countries: countries,
     total: countries.length,
-    currentUserId: exist ? userId : null,
+    currentUserId: user ? user.id : null,
     users: users,
-    color: exist ? users.find((u) => u.id === userId).color : "teal",
+    color: user ? user.color : "teal",
   };
   return data;
 }
 
 async function findCountry(country) {
   let rows = [];
-  try {
-    const result = await db.query(
-      "select id, country_code FROM countries WHERE LOWER(country_name) LIKE '%' || $1 || '%';",
-      [country.toLowerCase()]
-    );
-    rows = result.rows;
-  } catch (error) {
-    console.log(error);
+  if (country !== "") {
+    try {
+      const result = await db.query(
+        "select id, country_code FROM countries WHERE LOWER(country_name) LIKE '%' || $1 || '%';",
+        [country.toLowerCase()]
+      );
+      rows = result.rows;
+    } catch (error) {
+      console.log(error);
+    }
   }
   return rows;
 }
@@ -92,35 +94,7 @@ app.get("/", async (req, res) => {
   res.render("index.ejs", data);
 });
 app.post("/add", async (req, res) => {
-  if (!req.body["userId"]) {
-    let errData = fillData(null);
-    errData.error = "You need to create first user!";
-    return res.render("index.ejs", errData);
-  }
-  const userId = req.body["userId"];
-  const input = req.body["country"];
-  try {
-    const result = await findCountry(input);
-    if (result.length === 0) {
-      let dataWithErr = fillData(null);
-      dataWithErr.error = "There is no such country";
-      return res.render("index.ejs", dataWithErr);
-    }
-    const data = result[0];
-    const countryId = data.id;
-    const countryCode = data.country_code;
-    try {
-      await db.query(
-        "INSERT INTO visited_countries (country_id, country_code, user_id) VALUES ($1, $2, $3)",
-        [countryId, countryCode, userId]
-      );
-      res.redirect("/");
-    } catch (err) {
-      console.log(err);
-    }
-  } catch (err) {
-    console.log(err);
-  }
+
 });
 app.post("/user", async (req, res) => {
   if (!req.body["userId"]) return res.render("index.ejs", errorData);
