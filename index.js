@@ -46,9 +46,7 @@ async function getVisitedCountries(userId) {
 async function getAllUsers() {
   let users = [];
   try {
-    const result = await db.query(
-      "select users.id, name, colors.color_code as color from users join colors on users.color_id = colors.id"
-    );
+    const result = await db.query("select users.id, name, color from users");
     result.rows.forEach((user) => {
       users.push(user);
     });
@@ -137,14 +135,38 @@ app.post("/add", async (req, res) => {
 });
 
 app.post("/user", async (req, res) => {
+  if (req.body["add"] === "new") return res.render("new.ejs");
   let user = await getUser(req.body["user"]);
   if (!user) return renderWithError(res, null, "Invalid user!");
   let data = await fillData(user.id);
   res.render("index.ejs", data);
 });
+
+async function addUser(userName, color) {
+  let id;
+  try {
+    id = await db.query(
+      "insert into users (name, color) values ($1, $2) returning id",
+      [userName, color]
+    );
+  } catch (err) {
+    console.log(err);
+  }
+
+  return id ? id : null;
+}
 app.post("/new", async (req, res) => {
   //Hint: The RETURNING keyword can return the data that was inserted.
+  // this hint is to show the data to the inserted user
   //https://www.postgresql.org/docs/current/dml-returning.html
+
+  if (req.body["name"] === "") return res.render("new.ejs");
+
+  const name = req.body["name"];
+  const color = req.body["color"] ? req.body["color"] : "teal";
+  const newUserId = await addUser(name, color);
+  let finalData = await fillData(newUserId);
+  return res.render("index.ejs", finalData);
 });
 
 app.listen(port, () => {
